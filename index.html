@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" id="fb-csp" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data: https://finnstergram.com; img-src 'self' data: blob: https://arweave.net https://*.arweave.net https://finnstergram.com; connect-src 'self' https://finnbots-rpc.finnstergram.com http://127.0.0.1:8899 https://cloudflareinsights.com https://finnbots-events.finnstergram.com https://finnbots.github.io; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" id="fb-csp" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data: https://finnstergram.com; img-src 'self' data: blob: https://arweave.net https://*.arweave.net https://finnstergram.com; connect-src 'self' https://finnbots-rpc.finnstergram.com http://127.0.0.1:8899 https://cloudflareinsights.com https://finnbots-events.finnstergram.com https://finnbots.github.io https://finnstergram.com; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <title>WINGBOT — a FinnBots game</title>
 <!--fb:share-->
@@ -2226,6 +2226,62 @@ if(!HEADLESS){
     var MEMO_TAG = 'WING';
     var wallet = { pubkey:null, oil:0 };
     var inited=false, busy=false, entrySig=null, pendingResult=null;
+    // ---- fb-holder-run v1 — FREE HOLDER RUN (2026-11-25; Founder 2026-11-24, verbatim: "Free holder entry") ----------------
+    // One free ranked run a day for a wallet that holds a FinnBot. It is the SAME pair of transactions as a paid run — an entry
+    // and a score post, each a memo plus an $OIL transfer to the treasury — with a transfer of 0: memo <TAG>|hentry, then the
+    // usual <TAG>|score. The 0 transfer pays nothing; it makes the scanner (which lists the treasury's transactions) see the run.
+    // The scanner is the judge: it re-checks the Bot at entry AND at score, allows one free entry per wallet per UTC day and
+    // keeps the run off the paid board (factory_registry FREE HOLDER RUNS → holders_<ns>.csv, the Holders table).
+    // This block only decides whether to SHOW the button: a Bot in the wallet (the site's published Bot list, the same check
+    // the holders page makes) and today's free run not already used on this device. Source: templates/holder-run.js,
+    // applied byte-identically by apply-holder-run.js. Children never see it: it needs a connected wallet that holds a Bot.
+    var freeRun=false;
+    var holderRun=(function(){
+      var MINTS='https://finnstergram.com/assets/bot-mints.json', mints=null, holderOf={}, busyCheck=false;
+      function today(){ return new Date().toISOString().slice(0,10); }
+      function usedKey(){ return 'fb_hrun_'+MEMO_TAG.toLowerCase(); }
+      function usedToday(){ try{ return localStorage.getItem(usedKey())===wallet.pubkey+'|'+today(); }catch(e){ return false; } }
+      function markUsed(){ try{ localStorage.setItem(usedKey(), wallet.pubkey+'|'+today()); }catch(e){} }
+      async function isHolder(owner){
+        if(owner in holderOf) return holderOf[owner];
+        try{
+          if(!mints){ var r=await fetch(MINTS); if(!r.ok) return false; var j=await r.json(); mints={}; Object.keys(j).forEach(function(k){ mints[j[k]]=1; }); }
+          var body=JSON.stringify({ jsonrpc:'2.0', id:'hrun', method:'getTokenAccountsByOwner', params:[ owner, { programId:CFG.TOKEN_PROGRAM }, { encoding:'jsonParsed' } ] });
+          var res=await fetch(CFG.RPC,{ method:'POST', headers:{'Content-Type':'application/json'}, body:body }); if(!res.ok) return false;
+          var v=(((await res.json())||{}).result||{}).value||[];
+          holderOf[owner]=v.some(function(a){ try{ var i=a.account.data.parsed.info; return Number(i.tokenAmount.decimals)===0 && Number(i.tokenAmount.amount)>=1 && !!mints[i.mint]; }catch(e){ return false; } });
+          return holderOf[owner];
+        }catch(e){ return false; }
+      }
+      async function mount(){
+        var play=$('paidPlayBtn'); if(!play || !wallet.pubkey || busyCheck || $('hrunBox')) return;
+        busyCheck=true; var ok=await isHolder(wallet.pubkey); busyCheck=false;
+        play=$('paidPlayBtn'); if(!ok || !play || $('hrunBox') || entrySig) return;
+        var used=usedToday(), box=document.createElement('div');
+        box.id='hrunBox'; box.style.marginTop='10px';
+        box.innerHTML='<button class="btn" id="hrunBtn"'+(used?' disabled':'')+'>'+(used?'Free holder run used today':'Free holder run')+'</button>'+
+          '<p style="margin:6px 0 0;font-size:13px;opacity:.85">'+(used?'Today’s free holder run is used. A new one opens at 00:00 UTC (04:00 Gulf time).':'One free ranked run a day for every FinnBot holder. It counts on the Holders table.')+'</p>';
+        play.parentNode.insertBefore(box, play.nextSibling);
+        if(!used) $('hrunBtn').addEventListener('click', start);
+      }
+      async function start(){
+        if(busy || entrySig || !wallet.pubkey) return;
+        var b=$('hrunBtn'); freeRun=true; busy=true; if(b){ b.disabled=true; b.textContent='Starting your free run…'; }
+        try{ var sig=await sendPayment(0, MEMO_TAG+'|hentry', 'entry'); if(sig===null) return; onEntryConfirmed(sig); entered(); }
+        catch(e){ freeRun=false; busy=false;
+          setStatus('Connected as <span class="addr">'+shortAddr(wallet.pubkey||'')+'</span><br/>'+((e instanceof PayError)?e.userMessage:'The free run didn’t start. Nothing was taken — tap to try again.'), 'warn');
+          if(b){ b.disabled=false; b.textContent='Free holder run'; } }
+      }
+      function entered(){ if(!freeRun) return; markUsed(); setStatus('Free holder run — good luck! Post your score after the run. It’s free.', 'ok'); }
+      function labels(){
+        if(!freeRun) return;
+        var pb=$('postBtn'); if(pb) pb.textContent='Post score (free)';
+        var ov=$('paidOverlay'); if(ov) Array.prototype.forEach.call(ov.querySelectorAll('p'), function(p){ p.innerHTML=p.innerHTML.replace(/\(1 OIL\)/g,'(free — Holders table)'); });
+        setStatus('Run over — post your score below to record it on the Holders table. It’s free.', 'ok');
+      }
+      return { mount:mount, entered:entered, labels:labels };
+    })();
+    // ---- /fb-holder-run ----------------------------------------------------------------------------------------------------
     var connectBtn, walletStatus;
 
     function $(id){ return document.getElementById(id); }
@@ -2287,7 +2343,7 @@ if(!HEADLESS){
       if(useMobile){
         var pend={ action:action, owner:wallet.pubkey, marker:'wing_sign' };
         if(action==='score' && pendingResult){ pend.entrySig=entrySig; pend.score=pendingResult.score; pend.bay=pendingResult.bay; pend.kills=pendingResult.kills; pend.timeMs=pendingResult.timeMs; }
-        savePending(pend); setStatus('Opening Phantom to approve\u2026');
+        pend.free=freeRun; savePending(pend); setStatus('Opening Phantom to approve\u2026');
         var unsigned=tx.serialize({ requireAllSignatures:false, verifySignatures:false });
         PhantomMobile.signTransaction(unsigned, window.location.origin+window.location.pathname, 'wing_sign'); return null;
       }
@@ -2301,7 +2357,7 @@ if(!HEADLESS){
     function buildScoreMemo(res){ return MEMO_TAG+'|score|sig='+String(entrySig).slice(0,32)+'|score='+res.score+'|bay='+res.bay+'|kills='+res.kills+'|time='+Math.round(res.timeMs); }
 
     // ---- flow glue (Bot Smash: single-run action game) ---------------------
-    function relabelStart(){
+    function relabelStart(){ holderRun.mount();
       var b=$('paidPlayBtn'); if(!b) return;
       b.textContent = canPlay() ? 'Play (25 OIL)' : (wallet.pubkey ? 'Need 25 OIL to play' : 'Connect wallet first');
     }
@@ -2315,7 +2371,7 @@ if(!HEADLESS){
     function onRunEnd(res){
       if(mode!=='paid' || !entrySig) return false;
       pendingResult={ score:res.score, bay:res.bay, kills:res.kills, timeMs:res.timeMs };
-      showRunOver(pendingResult); return true;
+      showRunOver(pendingResult); holderRun.labels(); return true;
     }
     function fmtTime(ms){ var s=Math.round(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
@@ -2330,7 +2386,7 @@ if(!HEADLESS){
       if(busy || !pendingResult) return;
       busy=true; var pb=$('postBtn'); if(pb){ pb.disabled=true; pb.textContent='Posting\u2026'; }
       var memo=buildScoreMemo(pendingResult);
-      try{ var sig=await sendPayment(CFG.POST_FEE, memo, 'score'); if(sig===null) return; showPosted(pendingResult); }
+      try{ var sig=await sendPayment(freeRun?0:CFG.POST_FEE, memo, 'score'); if(sig===null) return; showPosted(pendingResult); }
       catch(e){ setStatus('Connected as <span class="addr">'+shortAddr(wallet.pubkey||'')+'</span><br/>'+((e instanceof PayError)?e.userMessage:'Your score post didn\u2019t confirm. Nothing recorded yet \u2014 tap to retry.'), 'warn');
         if(pb){ pb.disabled=false; pb.textContent='Retry post'; } busy=false; }
     }
@@ -2342,7 +2398,7 @@ if(!HEADLESS){
 
     // Paid start card (idle state before entry) — mirrors Mr Bot's resetToPlay.
     function showPaidStart(){
-      entrySig=null; pendingResult=null; busy=false; lockModeToggle(false);
+      entrySig=null; pendingResult=null; busy=false; freeRun=false; lockModeToggle(false);
       var ov=$('paidOverlay'); ov.classList.add('show');
       ov.innerHTML='<div class="card"><h2>WINGBOT \u2014 PAID</h2><p>25 OIL entry \u00b7 one run (3 lives, no continues) \u00b7 fun leaderboard, not verified. Hold the bay against the swarm, dodge the tractor beam, fly a dual wing \u2014 holders also get their own Holders table.</p>'+
         '<button class="btn" id="paidPlayBtn">Play (25 OIL)</button></div>';
@@ -2404,11 +2460,11 @@ if(!HEADLESS){
       var result=window.PhantomMobile?PhantomMobile.consumePendingRedirect(marker):null;
       if(result&&result.type==='connect'){ wallet.pubkey=result.publicKey; connectBtn.textContent='Connected';
         setStatus('Connected as <span class="addr">'+shortAddr(wallet.pubkey)+'</span><br/>Checking your $OIL balance\u2026'); checkBalance(wallet.pubkey); return; }
-      if(result&&result.type==='signTransaction'&&pending){ connectBtn.textContent='Connected'; connectBtn.disabled=true; if(pending.owner) wallet.pubkey=pending.owner; clearPending();
+      if(result&&result.type==='signTransaction'&&pending){ connectBtn.textContent='Connected'; connectBtn.disabled=true; if(pending.owner) wallet.pubkey=pending.owner; freeRun=!!pending.free; clearPending();
         try{ var connection=new solanaWeb3.Connection(CFG.RPC,'confirmed'); var rawSig=await connection.sendRawTransaction(result.txBytes,{ skipPreflight:false });
           setStatus('Payment sent \u2014 waiting for confirmation\u2026'); var ok=await confirmSignature(connection,rawSig,30000);
           if(!ok) throw new PayError('Confirmation slow. Signature: '+rawSig+'. Do not pay again \u2014 check it first.');
-          if(pending.action==='entry'){ onEntryConfirmed(rawSig); }
+          if(pending.action==='entry'){ onEntryConfirmed(rawSig); holderRun.entered(); }
           else if(pending.action==='score'){ pendingResult={ score:pending.score, bay:pending.bay, kills:pending.kills, timeMs:pending.timeMs }; showPosted(pendingResult); }
           if(wallet.pubkey) checkBalance(wallet.pubkey);
         }catch(e){ setStatus('Connected as <span class="addr">'+shortAddr(wallet.pubkey||'')+'</span><br/>'+((e instanceof PayError)?e.userMessage:'Something went wrong after returning from Phantom. Check your wallet activity before retrying.'), 'warn'); }
@@ -3323,6 +3379,222 @@ if(!HEADLESS){
                more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: card.lastChild === more } : null };
     };
   }catch(e){ /* an ending screen must never break a game */ }
+})();
+</script>
+<script id="fb-upsell" data-fb-wallets="352" data-fb-batch="14" data-fb-tx="14P7Ls5kgrR1B8Em1QPzBKFDwX83esBisf9iWQeH3QMnXi6uAV8338bFNxGSxY3eFqT9u8Cd3ZdtsCPLoVAUxJc" data-fb-paid="25">
+/* ==========================================================================
+   FinnBots QUALIFIED UPSELL LAYER — the paid board, offered to a grown-up
+   with a wallet, at the moment a run ends. Nobody else ever sees it.
+   Founder 2026-11-24: "are you considering the inteligence of upselling do you
+   have a plan for building this" -> "Yes, do both" (register DR-O2; brief:
+   factory/growth/briefs/play-to-spend.md; plan: factory/growth/SALES.md).
+
+   SOURCE OF TRUTH. Injected by apply-upsell.js as
+   <script id="fb-upsell" data-fb-wallets data-fb-batch data-fb-tx data-fb-paid>
+   straight after the outro layer. Never hand-edit a game's copy.
+
+   THE CRAFT, NEVER THE PRESSURE (the children rule, MONETISATION-BRIEF.md):
+     QUALIFY  decided ON THE DEVICE, nothing sent. The offer exists only for a
+              probable adult with a wallet:
+                - a Phantom wallet is present in this browser, OR
+                - this device arrived from a holder link (?from=holders or
+                  holders-<id>: the payout notice, the holders' page), OR
+                - this device has opened the paid panel before (#paidOverlay,
+                  which only opens PAST the game's kid-safety confirm).
+              Everyone else, every child, sees the free game exactly as today.
+     ASK      only AFTER a run ends, on today's DAILY run (the same puzzle the
+              paid entry plays), never during play, never on a practice run,
+              never inside a paid entry's own run. One factual line, the TRUE
+              place against today's rows on the game's own PUBLIC paid board
+              (the outro layer's board, read the same way: cloud first, the
+              game's own copy if that fails), and ONE button that opens the
+              EXISTING paid panel (the game's own "Paid" pill -> its kid-safety
+              confirm). This layer never touches a wallet or a payment.
+     CERTAIN  proof beside the ask: the live board, how many wallets the last
+              closed payout batch paid (with one of its transfers on Solscan),
+              and three plain answers.
+   NEVER: a timer, a countdown, "only today", scarcity, anything random,
+   anything that changes during the card, anything sent off the device.
+   The gate (verify-upsell.js) fails a build that does any of these.
+   ========================================================================== */
+(function(){
+  try{
+    var $ = function(id){ return document.getElementById(id); };
+    var overlay = $('overOverlay'), card = $('overCard'), scoreEl = $('oScore'), pill = $('modePaid');
+    /* HARD dependencies (check-layers.js reads this guard). */
+    if(!overlay || !card || !scoreEl || !pill) return;
+
+    var ME = $('fb-upsell');
+    var attr = function(k){ return (ME && ME.getAttribute(k)) || ''; };
+    var WALLETS = attr('data-fb-wallets'), BATCH = attr('data-fb-batch'), TX = attr('data-fb-tx'), FEE = attr('data-fb-paid') || '25';
+    var KEY = 'fb-upsell-q';
+
+    /* ---- qualify: on this device only ---------------------------------- */
+    function remember(v){ try{ localStorage.setItem(KEY, v); }catch(e){} }
+    function remembered(){ try{ return localStorage.getItem(KEY) || ''; }catch(e){ return ''; } }
+    /* read the arrival tag NOW: the analytics layer (after this one) removes it from the address bar */
+    try{
+      var from = (new URLSearchParams(location.search)).get('from') || '';
+      if(/^holders(-[a-z0-9]{2,10})?$/.test(from)) remember('holders');
+    }catch(e){}
+    function phantom(){
+      try{ return !!((window.phantom && window.phantom.solana && window.phantom.solana.isPhantom) || (window.solana && window.solana.isPhantom)); }catch(e){ return false; }
+    }
+    function why(){
+      if(phantom()) return 'wallet';
+      var r = remembered();
+      return (r === 'holders' || r === 'paid') ? r : '';
+    }
+    /* the paid panel opens only past the kid-safety confirm: remember that this device went there */
+    var paidO = $('paidOverlay');
+    function paidOpen(){ return !!(paidO && paidO.classList && paidO.classList.contains('show')); }
+    if(paidO && typeof MutationObserver === 'function'){
+      try{ new MutationObserver(function(){ if(paidOpen()) remember('paid'); }).observe(paidO, { attributes:true, attributeFilter:['class'] }); }catch(e){}
+    }
+
+    /* ---- the run ------------------------------------------------------- */
+    function engine(){
+      for(var k in window){
+        if(!/Engine$/.test(k)) continue;
+        try{ var o = window[k]; if(o && typeof o.state === 'function') return o; }catch(e){}
+      }
+      return null;
+    }
+    function ended(){ var e = engine(); if(!e) return false; var st = e.state(); return !!st && (st.phase === 'dead' || st.phase === 'won'); }
+    function shown(){
+      if(overlay.hidden) return false;
+      if(overlay.classList && overlay.classList.contains('hidden')) return false;
+      if(overlay.classList && overlay.classList.contains('show')) return true;
+      return !!(overlay.style && overlay.style.display && overlay.style.display !== 'none');
+    }
+    function daily(){ var F = window.FB_SEED; return !!(F && F.daily && !F.inPaid && typeof F.dayKey === 'function'); }
+    var num = function(t){ var n = parseInt(String(t == null ? '' : t).replace(/[^0-9-]/g, ''), 10); return isFinite(n) ? n : 0; };
+    var fmt = function(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+    var ord = function(n){ var s = ['th','st','nd','rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+
+    /* ---- today's rows on the PUBLIC paid board -------------------------- */
+    var board = null, asked = false;   /* null = not read (yet, or unreadable): no offer */
+    function todayScores(text, day){
+      var lines = String(text || '').trim().split(/\r?\n/);
+      if(!lines.length || !lines[0]) return null;
+      var head = lines[0].split(',').map(function(s){ return s.trim(); });
+      var dc = head.indexOf('day');
+      var col = head.indexOf('score_raw');
+      if(col < 0) col = head.indexOf('score_adjusted');
+      if(col < 0) col = head.indexOf('score');
+      if(dc < 0 || col < 0) return null;            /* a board we cannot read by day: say nothing */
+      var out = [];
+      for(var i = 1; i < lines.length; i++){
+        var c = lines[i].split(',');
+        if(c.length <= Math.max(dc, col) || String(c[dc]).trim() !== day) continue;
+        var v = parseInt(String(c[col]).replace(/[^0-9-]/g, ''), 10);
+        if(isFinite(v)) out.push(v);
+      }
+      return out.sort(function(a, b){ return b - a; });
+    }
+    function readBoard(){
+      if(asked) return; asked = true;
+      var o = $('fb-outro'), B = (o && o.getAttribute('data-fb-board')) || '';
+      if(!B || !daily()) return;
+      var day = window.FB_SEED.dayKey();
+      try{
+        var CLOUD = 'https://finnbots.github.io/finnbots-boards/boards/' + String(B).split('/').pop().split('?')[0];
+        fetch(CLOUD, { cache:'no-store' })
+          .then(function(r){ if(!r.ok) throw new Error('cloud'); return r; })
+          .catch(function(){ return fetch(B, { cache:'no-store' }); })
+          .then(function(r){ return r.ok ? r.text() : null; })
+          .then(function(t){ board = (t == null) ? null : { day:day, scores:todayScores(t, day) }; if(board && !board.scores) board = null; tick(); })
+          .catch(function(){ board = null; });
+      }catch(e){}
+    }
+    /* the place this score would take: one plus every entry today at or above it (a tie stays behind whoever got there first) */
+    function placeOf(score, scores){ var p = 1; for(var i = 0; i < scores.length; i++) if(scores[i] >= score) p++; return p; }
+
+    /* ---- what to show: null = nothing --------------------------------- */
+    function build(){
+      var q = why();
+      if(!q || !shown() || !daily() || !ended() || pill.disabled) return null;
+      var score = num(scoreEl.textContent);
+      if(score <= 0) return null;
+      if(!board){ readBoard(); return null; }
+      if(board.day !== window.FB_SEED.dayKey()) { asked = false; board = null; readBoard(); return null; }
+      var n = board.scores.length, place = placeOf(score, board.scores);
+      return { q:q, score:score, place:place, n:n };
+    }
+
+    var css = document.createElement('style');
+    css.id = 'fb-upsell-css';
+    css.textContent =
+      '.fb-upsell{margin:14px auto 0;max-width:360px;padding:12px 14px;border-radius:14px;text-align:left;color:inherit;' +
+      'background:rgba(127,127,127,.10);border:1px solid rgba(127,127,127,.35);font-size:14px;line-height:1.45}' +
+      '.fb-upsell-kicker{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:4px}' +
+      '.fb-upsell-line{margin:0 0 10px}' +
+      '.fb-upsell-btn{appearance:none;cursor:pointer;display:block;width:100%;border:2px solid currentColor;background:transparent;' +
+      'color:inherit;border-radius:999px;padding:10px 16px;min-height:44px;font:inherit;font-weight:800;letter-spacing:.02em}' +
+      '.fb-upsell-btn:focus-visible{outline:2px solid #3a6ff7;outline-offset:2px}' +
+      '.fb-upsell-proof{margin:10px 0 0;font-size:12.5px;opacity:.85}' +
+      '.fb-upsell-proof a{color:inherit}' +
+      '.fb-upsell details{margin-top:8px;font-size:12.5px}' +
+      '.fb-upsell summary{cursor:pointer;font-weight:700}' +
+      '.fb-upsell dl{margin:6px 0 0}.fb-upsell dt{font-weight:700;margin-top:6px}.fb-upsell dd{margin:2px 0 0}';
+    (document.head || document.documentElement).appendChild(css);
+
+    var box = null, last = '';
+    function remove(){ if(box && box.parentNode) box.parentNode.removeChild(box); box = null; last = ''; }
+    function el(tag, cls, text){ var x = document.createElement(tag); if(cls) x.className = cls; if(text != null) x.textContent = text; return x; }
+    function render(o){
+      var sig = [o.q, o.score, o.place, o.n].join('|');
+      var more = card.querySelector('.fb-outro-more');
+      if(box && last === sig){ if(more && more.parentNode === card && box.nextSibling !== more) card.insertBefore(box, more); return; }
+      remove();
+      box = el('div', 'fb-upsell'); box.id = 'fbUpsell'; box.setAttribute('data-q', o.q);
+      box.appendChild(el('span', 'fb-upsell-kicker', 'For grown-ups with a wallet'));
+      var p = el('p', 'fb-upsell-line'); p.id = 'fbUpsellLine';
+      p.appendChild(document.createTextNode('Your '));
+      p.appendChild(el('b', '', fmt(o.score)));
+      p.appendChild(document.createTextNode(' would place '));
+      p.appendChild(el('b', '', ord(o.place)));
+      p.appendChild(document.createTextNode(o.n ? ' of ' + (o.n + 1) + ' on today’s paid board' : ' on today’s paid board (no entries yet today)'));
+      p.appendChild(document.createTextNode(' — enter for ' + FEE + ' $OIL.'));
+      box.appendChild(p);
+      var b = el('button', 'fb-upsell-btn', 'Enter today’s paid board'); b.type = 'button'; b.id = 'fbUpsellBtn';
+      b.addEventListener('click', function(ev){
+        try{ ev.stopPropagation(); }catch(e){}
+        /* the EXISTING paid panel: the game's own Paid pill, which opens its kid-safety confirm. Nothing else. */
+        pill.click();
+      });
+      box.appendChild(b);
+      var proof = el('p', 'fb-upsell-proof'); proof.id = 'fbUpsellProof';
+      var lb = el('a', '', 'See the paid board'); lb.href = 'leaderboard.html'; lb.rel = 'noopener';
+      proof.appendChild(lb);
+      if(/^[0-9]+$/.test(WALLETS) && /^[0-9]+$/.test(BATCH) && /^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(TX)){
+        proof.appendChild(document.createTextNode(' · Payout batch ' + BATCH + ' paid $OIL to ' + fmt(WALLETS) + ' holder wallets (every Tuesday) — '));
+        var sx = el('a', '', 'one of its transfers on Solscan'); sx.href = 'https://solscan.io/tx/' + TX; sx.rel = 'noopener'; sx.target = '_blank';
+        proof.appendChild(sx);
+      }
+      box.appendChild(proof);
+      var d = el('details'); d.appendChild(el('summary', '', 'Questions'));
+      var dl = el('dl');
+      var QA = [
+        ['What is $OIL?', 'The FinnBots token on Solana. Every FinnBot earns its holder 10 $OIL a day, paid out every Tuesday.'],
+        ['What does an entry cost?', FEE + ' $OIL for one run of today’s game, and 1 $OIL to post the score. It is spent: it is not paid back, and the paid board has no prize.'],
+        ['Does paying make it easier?', 'No. It is the same game, the same daily run and the same scoring as free play. Paying buys a place on the paid board, never extra lives, hints or power.']
+      ];
+      for(var i = 0; i < QA.length; i++){ dl.appendChild(el('dt', '', QA[i][0])); dl.appendChild(el('dd', '', QA[i][1])); }
+      d.appendChild(dl); box.appendChild(d);
+      if(more && more.parentNode === card) card.insertBefore(box, more); else card.appendChild(box);
+      last = sig;
+    }
+
+    function tick(){
+      try{ var o = build(); if(o) render(o); else if(box) remove(); }catch(e){ remove(); }
+    }
+    if(typeof MutationObserver === 'function'){
+      try{ new MutationObserver(function(){ setTimeout(tick, 0); }).observe(overlay, { attributes:true, attributeFilter:['class', 'style', 'hidden'] }); }catch(e){}
+    }
+    setInterval(tick, 700);
+    tick();
+  }catch(e){ /* an offer must never break a game */ }
 })();
 </script>
 <script id="fb-family">
