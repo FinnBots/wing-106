@@ -279,7 +279,7 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
     display:flex; align-items:flex-end; justify-content:space-between;
     background:none; pointer-events:none;
   }
-  .controls[class], .actions[class] > *{ pointer-events:auto; }
+  .controls[class] > *, .actions[class] > *{ pointer-events:auto; }   /* the KEYS take touches, never the full-screen box (3 Dec: a stray comma gave the box itself auto, and in phone landscape it swallowed every touch on the board in 31 games) */
   .controls[class] .ctl, .actions[class] .ctl{ min-width:46px; min-height:46px; font-size:13px; }
   .controls[class] .ctl.fire, .actions[class] .ctl.fire{ width:54px; height:54px; font-size:10px; }
   .controls[class] .dpad .ctl, .actions[class] .dpad .ctl{ min-width:42px; min-height:42px; }
