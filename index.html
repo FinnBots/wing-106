@@ -1118,6 +1118,7 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
   text-decoration:underline; text-underline-offset:3px; }
 .fb-outro-more b{ text-transform:uppercase; letter-spacing:.04em; }
 .fb-outro-more:hover, .fb-outro-more:focus-visible{ opacity:1; }
+.fb-outro-follow{ margin-top:6px; font-size:12px; opacity:.7; }
 </style>
 <style id="fb-coach-css">
 /* FinnBots COACH LAYER — the goal + the one control over the live game (templates/coach-layer.js) */
@@ -3284,21 +3285,34 @@ if(!HEADLESS){
         for(var k = 0; k < SIX.length; k++){ var g = SIX[(d + k) % SIX.length];
           if(g.u.indexOf('//' + here) < 0) return g; } }catch(e){}
       return null; })();
-    var more = null;
+    var more = null, follow = null;
     function placeMore(){
+      placeFollow();
       if(!next) return;
       if(!more){ more = document.createElement('a'); more.className = 'fb-outro-more';
         more.href = next.u + '/?from=site-outro'; more.rel = 'noopener';
         more.appendChild(document.createTextNode('Try today\u2019s game: '));
         var b = document.createElement('b'); b.textContent = next.n; more.appendChild(b);
         more.appendChild(document.createTextNode(' \u2192')); }
-      if(more.parentNode !== card || card.lastChild !== more) card.appendChild(more);   // last: below the replay button
+      if(more.parentNode !== card) card.insertBefore(more, follow);   // below the replay button, above the follow line
       more.hidden = false;
+    }
+    /* ---- FOLLOW (2026-12-09; Founder: "Yes" to a follow link on every game's ending screen). The quietest line,
+       last on the card. It goes to OUR page (finnstergram.com/follow/), never straight into a social app: many free
+       players are children and those apps are 13+, so the page says who they are for. Tagged ?from=outro-follow. */
+    function placeFollow(){
+      if(!follow){ follow = document.createElement('a'); follow.className = 'fb-outro-more fb-outro-follow';
+        follow.href = 'https://finnstergram.com/follow/?from=outro-follow'; follow.rel = 'noopener';
+        follow.appendChild(document.createTextNode('Follow ')); var b = document.createElement('b');
+        b.textContent = 'Bot 2969'; follow.appendChild(b); follow.appendChild(document.createTextNode(' for new games')); }
+      if(follow.parentNode !== card || card.lastChild !== follow) card.appendChild(follow);   // always last
+      follow.hidden = false;
     }
 
     function hide(){
       box.hidden = true;
       if(more) more.hidden = true;
+      if(follow) follow.hidden = true;
       document.body.classList.remove('fb-outro-on');
       if(settle){ clearTimeout(settle); settle = null; }
       land();
@@ -3376,7 +3390,8 @@ if(!HEADLESS){
                rankTitle:q('.fb-outro-title span').textContent,
                bar:(q('.fb-outro-bar span').style.width||''),
                counting:box.classList.contains('fb-outro-counting'),
-               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: card.lastChild === more } : null };
+               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: card.lastChild === more || (card.lastChild === follow && more.nextSibling === follow) } : null,
+               follow: (follow && !follow.hidden && follow.parentNode === card) ? { href: follow.href, last: card.lastChild === follow } : null };
     };
   }catch(e){ /* an ending screen must never break a game */ }
 })();
