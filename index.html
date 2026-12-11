@@ -2776,6 +2776,28 @@ if(!HEADLESS){
   }catch(e){ /* stickiness must never break a game */ } };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* ---- 9. BACK TO FREE MEANS THE FREE GAME --------------------------------------
+   2026-12-11 (Founder's OK the same day): choose Paid, then Free again, and the "Play (25 OIL)" card stayed on top of the
+   free game on 36 games — on an upright phone it covered the Free/Paid buttons too, so only a reload got the game back.
+   The Free button restarts the free run; nobody took the card down. This does, after the game's own handler has run and
+   only for the START card (#paidPlayBtn): the run-over card, where a paid score is posted, is never touched, and while an
+   entry payment is being sent the card stays until that payment is settled. It reads the page; it never calls the wallet.
+   Gate: check-free-card.js. */
+(function(){
+  try{
+    var free = document.getElementById('modeFree'), ov = document.getElementById('paidOverlay');
+    if(free && ov && !window.__fbFreeCard){ window.__fbFreeCard = true;                      /* a game with no Paid switch has nothing to tidy */
+    var sending = function(){ var b = document.getElementById('paidPlayBtn'); return !!b && /^Sending entry/.test(b.textContent || ''); };
+    var tidy = function(){
+      var paid = document.body.classList.contains('mode-paid') || !ov.classList.contains('show');
+      if(!paid && document.getElementById('paidPlayBtn') && !sending()){ ov.classList.remove('show'); ov.innerHTML = ''; }
+    };
+    free.addEventListener('click', tidy);
+    new MutationObserver(tidy).observe(ov, { childList:true, subtree:true, characterData:true });   /* a cancelled payment puts the Play words back */
+    }
+  }catch(e){ /* stickiness must never break a game */ }
+})();
 </script>
 <script id="fb-outro" data-fb-board="leaderboard_wing.csv">
 /* ==========================================================================
