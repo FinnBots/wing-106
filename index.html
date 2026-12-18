@@ -1119,6 +1119,33 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
 .fb-outro-more b{ text-transform:uppercase; letter-spacing:.04em; }
 .fb-outro-more:hover, .fb-outro-more:focus-visible{ opacity:1; }
 .fb-outro-follow{ margin-top:6px; font-size:12px; opacity:.7; }
+/* the way out (2026-12-18): home on the left, close on the right, each big enough for a thumb. Pulled up into the card's own
+   padding so the row costs little height; on a landscape phone it sits in the corners and costs none. */
+.fb-outro-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:-12px -10px 0; }
+.fb-outro-top[hidden], .fb-outro-back[hidden]{ display:none; }
+.card .fb-outro-home, .card .fb-outro-x{ display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box;
+  width:auto; min-width:44px; min-height:44px; margin:0; padding:0 10px; border:0; border-radius:10px; background:none; box-shadow:none;
+  color:inherit; font:700 13px/1 var(--body,system-ui); letter-spacing:0; text-transform:none; text-decoration:none; opacity:.85; cursor:pointer; }
+.card .fb-outro-x{ font-size:18px; }
+.card .fb-outro-home:hover, .card .fb-outro-x:hover{ opacity:1; background:rgba(128,128,128,.18); }
+/* the ending sits ABOVE the game's own keys (the device layer draws them at 30): UNDO / RESET / LOCK IN used to lie across the
+   card on a sideways phone and take the press meant for it */
+.fb-outro-on #overOverlay{ z-index:40; }
+/* put away, not torn down: the overlay keeps its own classes, so the game and the other layers see nothing change */
+.fb-outro-away{ visibility:hidden !important; opacity:0 !important; pointer-events:none !important; }
+.fb-outro-back{ position:fixed; left:50%; bottom:max(14px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:60;
+  min-height:44px; padding:0 18px; border:2px solid #2a2350; border-radius:999px; background:#f2a03d; color:#2a2350;
+  font:700 14px/1 var(--body,system-ui); cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.35); }
+/* a phone held sideways: until today the card was taller than the screen and its TITLE was cut off the top (every game, measured
+   18 Dec at 812x375: 28px lost). Now it uses the width, scrolls inside the screen if it must, and home + close sit in the
+   screen's own corners, on their own light chips, so they are there wherever the card is scrolled to. */
+@media (max-height:560px){
+  .fb-outro-on #overCard{ box-sizing:border-box; width:min(560px, calc(100vw - 230px)); max-width:none; max-height:calc(100dvh - 12px); overflow-y:auto; }
+  .fb-outro-on #overOverlay{ padding-top:6px; padding-bottom:6px; }
+  .fb-outro-on .fb-outro-tally{ display:grid; grid-template-columns:1fr 1fr; column-gap:22px; }
+  .fb-outro-top{ position:fixed; top:6px; left:8px; right:8px; margin:0; z-index:2; pointer-events:none; }
+  .card .fb-outro-home, .card .fb-outro-x{ pointer-events:auto; background:#fff3e0; color:#2a2350; opacity:1; font-size:12px; }
+}
 </style>
 <style id="fb-coach-css">
 /* FinnBots COACH LAYER — the goal + the one control over the live game (templates/coach-layer.js) */
@@ -3288,6 +3315,7 @@ if(!HEADLESS){
       if(win) sparks();
       box.hidden = false;
       placeMore();
+      placeTop();
       /* The card grew: a landscape phone may now need to scroll to the retry
          button, and the device layer cannot know that. Nudge it into view. */
       settle = setTimeout(function(){
@@ -3331,8 +3359,39 @@ if(!HEADLESS){
       follow.hidden = false;
     }
 
+    /* ---- THE WAY OUT (2026-12-18; Founder: "when a game ends the card needs a cancel and a return to finnbots homepage").
+       One slim row at the top of the card: home on the left, close on the right. Closing only puts the card AWAY: the
+       overlay keeps its own state (nothing in the game hears about it) and a small button brings the result back, so a
+       finished score, its share button and the replay button can never be lost to a stray tap. */
+    var top = null, back = null;
+    function shut(away){
+      if(!back || !overlay.classList) return;
+      if(away) overlay.classList.add('fb-outro-away'); else overlay.classList.remove('fb-outro-away');
+      back.hidden = !away;
+    }
+    function placeTop(){
+      if(!top){
+        top = document.createElement('div'); top.className = 'fb-outro-top';
+        var home = document.createElement('a'); home.className = 'fb-outro-home'; home.rel = 'noopener';
+        home.href = 'https://finnstergram.com/?from=outro-home';
+        home.appendChild(document.createTextNode('\u2190 FinnBots home'));
+        var x = document.createElement('button'); x.className = 'fb-outro-x'; x.type = 'button';
+        x.setAttribute('aria-label', 'Close this card'); x.appendChild(document.createTextNode('\u2715'));
+        x.addEventListener('click', function(){ shut(true); try{ back.focus(); }catch(e){} });
+        top.appendChild(home); top.appendChild(x);
+        back = document.createElement('button'); back.className = 'fb-outro-back'; back.type = 'button'; back.hidden = true;
+        back.appendChild(document.createTextNode('\u21A9 My result'));
+        back.addEventListener('click', function(){ shut(false); try{ document.getElementById('retryBtn').focus(); }catch(e){} });
+        document.body.appendChild(back);
+      }
+      if(top.parentNode !== card || card.firstChild !== top) card.insertBefore(top, card.firstChild);
+      top.hidden = false;
+    }
+
     function hide(){
       box.hidden = true;
+      shut(false);                       // a new run: the next ending must open, whatever was done with the last one
+      if(top) top.hidden = true;
       if(more) more.hidden = true;
       if(follow) follow.hidden = true;
       document.body.classList.remove('fb-outro-on');
@@ -3413,6 +3472,8 @@ if(!HEADLESS){
                bar:(q('.fb-outro-bar span').style.width||''),
                counting:box.classList.contains('fb-outro-counting'),
                more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: card.lastChild === more || (card.lastChild === follow && more.nextSibling === follow) } : null,
+               way: (top && !top.hidden && top.parentNode === card) ? { home: top.firstChild.href, first: card.firstChild === top, close: top.lastChild, back: back,
+                 away: has(overlay, 'fb-outro-away') } : null,
                follow: (follow && !follow.hidden && follow.parentNode === card) ? { href: follow.href, last: card.lastChild === follow } : null };
     };
   }catch(e){ /* an ending screen must never break a game */ }
