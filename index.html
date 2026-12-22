@@ -3337,14 +3337,14 @@ if(!HEADLESS){
       return null; })();
     var more = null, follow = null;
     function placeMore(){
-      placeFollow();
+      placeFollow(); placeTomorrow();
       if(!next) return;
       if(!more){ more = document.createElement('a'); more.className = 'fb-outro-more';
         more.href = next.u + '/?from=site-outro'; more.rel = 'noopener';
         more.appendChild(document.createTextNode('Try today\u2019s game: '));
         var b = document.createElement('b'); b.textContent = next.n; more.appendChild(b);
         more.appendChild(document.createTextNode(' \u2192')); }
-      if(more.parentNode !== card) card.insertBefore(more, follow);   // below the replay button, above the follow line
+      if(more.parentNode !== card) card.insertBefore(more, tom);   // below the replay button, above tomorrow and the follow line
       more.hidden = false;
     }
     /* ---- FOLLOW (2026-12-09; Founder: "Yes" to a follow link on every game's ending screen). The quietest line,
@@ -3357,6 +3357,19 @@ if(!HEADLESS){
         b.textContent = 'Bot 2969'; follow.appendChild(b); follow.appendChild(document.createTextNode(' for new games')); }
       if(follow.parentNode !== card || card.lastChild !== follow) card.appendChild(follow);   // always last
       follow.hidden = false;
+    }
+
+    /* ---- TOMORROW (2026-12-22; Founder: "a big grow and retention effort"). The daily reminder had 0 people on it: it was offered
+       on the homepage only, and most players arrive straight at a game. One quiet line between the next game and the follow line,
+       to finnstergram.com/tomorrow/ (reminder, calendar entry, home-screen icon: opt-in, no countdown, no streak). */
+    var tom = null;
+    function placeTomorrow(){
+      if(!tom){ tom = document.createElement('a'); tom.className = 'fb-outro-more fb-outro-tomorrow';
+        tom.href = 'https://finnstergram.com/tomorrow/?from=outro-tomorrow'; tom.rel = 'noopener';
+        tom.appendChild(document.createTextNode('New puzzles tomorrow: ')); var b = document.createElement('b');
+        b.textContent = 'remind me'; tom.appendChild(b); }
+      if(tom.parentNode !== card || tom.nextSibling !== follow) card.insertBefore(tom, follow);
+      tom.hidden = false;
     }
 
     /* ---- THE WAY OUT (2026-12-18; Founder: "when a game ends the card needs a cancel and a return to finnbots homepage").
@@ -3393,6 +3406,7 @@ if(!HEADLESS){
       shut(false);                       // a new run: the next ending must open, whatever was done with the last one
       if(top) top.hidden = true;
       if(more) more.hidden = true;
+      if(tom) tom.hidden = true;
       if(follow) follow.hidden = true;
       document.body.classList.remove('fb-outro-on');
       if(settle){ clearTimeout(settle); settle = null; }
@@ -3471,7 +3485,8 @@ if(!HEADLESS){
                rankTitle:q('.fb-outro-title span').textContent,
                bar:(q('.fb-outro-bar span').style.width||''),
                counting:box.classList.contains('fb-outro-counting'),
-               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: card.lastChild === more || (card.lastChild === follow && more.nextSibling === follow) } : null,
+               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: !!tom && more.nextSibling === tom && tom.nextSibling === follow && card.lastChild === follow } : null,
+               tomorrow: (tom && !tom.hidden && tom.parentNode === card) ? { href: tom.href, last: tom.nextSibling === follow && card.lastChild === follow } : null,
                way: (top && !top.hidden && top.parentNode === card) ? { home: top.firstChild.href, first: card.firstChild === top, close: top.lastChild, back: back,
                  away: has(overlay, 'fb-outro-away') } : null,
                follow: (follow && !follow.hidden && follow.parentNode === card) ? { href: follow.href, last: card.lastChild === follow } : null };
