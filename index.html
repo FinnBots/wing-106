@@ -385,12 +385,13 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
 .fb-best{
   display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
   font:800 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  color:#f2a03d; background:rgba(242,160,61,.14);
-  border:1px solid rgba(242,160,61,.38); padding:4px 9px; border-radius:999px;
+  /* solid, readable on any page background (2026-12-22: cream on cream in the light theme, 1.1:1; check-contrast.js) */
+  color:#f2a03d; background:#2e2530;
+  border:1px solid #f2a03d; padding:4px 9px; border-radius:999px;
 }
-.fb-best i{ font-style:normal; opacity:.72; letter-spacing:.06em; }
+.fb-best i{ font-style:normal; letter-spacing:.06em; }
 .fb-best b{ color:#fdf3e7; font-weight:800; }
-.fb-best.is-new{ color:#5fd6b4; background:rgba(95,214,180,.16); border-color:rgba(95,214,180,.45); }
+.fb-best.is-new{ color:#5fd6b4; border-color:#5fd6b4; }
 .fb-runline{ margin:8px 0 0; font:700 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 .fb-runline .go{ color:#5fd6b4; }
 .fb-runline .gap{ color:#f2a03d; }
@@ -545,6 +546,8 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
 
   /* ---- the control ------------------------------------------------------- */
   var box = null;
+  /* "22 Dec", not "2026-12-22": the way a person says it */
+  function niceDay(k){ var p = String(k).split('-'), m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1] - 1]; return m ? (+p[2]) + ' ' + m : k; }
   function paint(){
     if (!box) return;
     var rng = FB.usesRandom();
@@ -561,7 +564,7 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
       '<span class="fb-seed-lbl"><span class="l">' + long + '</span>' +
         '<span class="s">' + short + '</span></span>' +
       '<span class="fb-seed-day">' +
-        (rng && !FB.daily ? 'random' : FB.dayKey()) + '</span>' +
+        (rng && !FB.daily ? 'random' : niceDay(FB.dayKey())) + '</span>' +
       (rng ? '<button class="fb-seed-btn" type="button">' +
              (FB.daily ? 'Practice' : 'Back to today') + '</button>' : '');
     var btn = box.querySelector('.fb-seed-btn');
@@ -587,15 +590,17 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
      * to dodge every game's layout forever; an in-flow chip in the topbar,
      * which is where the stickiness layer already puts its personal-best chip,
      * cannot collide with anything by construction. */
+    /* SOLID colours, readable on ANY page background (2026-12-22): the see-through pale blue measured 1.2:1 on the light
+     * theme of every game — "Practice" was there and nobody could read it. check-contrast.js holds this at 4.5:1. */
     css.textContent =
       '.fb-seed{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle;' +
       "font:800 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;" +
-      'color:#7fb0ff;background:rgba(58,111,247,.14);border:1px solid rgba(58,111,247,.38);' +
+      'color:#fdf3e7;background:#2e2530;border:1px solid #6b5662;' +
       'padding:3px 4px 3px 8px;border-radius:999px;flex:0 0 auto;min-width:0}' +
       '.fb-seed-lbl{letter-spacing:.06em}' +
-      '.fb-seed-day{opacity:.72;font-weight:600;font-variant-numeric:tabular-nums}' +
-      '.fb-seed-btn{appearance:none;border:0;cursor:pointer;background:rgba(58,111,247,.28);' +
-      'color:#bcd4ff;border-radius:999px;padding:4px 8px;min-height:26px;' +
+      '.fb-seed-day{color:#e3c9d8;font-weight:600;font-variant-numeric:tabular-nums}' +
+      '.fb-seed-btn{appearance:none;border:0;cursor:pointer;background:#2f5fe0;' +
+      'color:#fff;border-radius:999px;padding:4px 8px;min-height:26px;' +
       'font:inherit;font-size:10px;letter-spacing:.04em}' +
       '.fb-seed-btn:focus-visible{outline:2px solid #3a6ff7;outline-offset:2px}' +
       '.fb-seed .s{display:none}' +
@@ -711,6 +716,9 @@ html:not(.fb-js) .fb-theme{ display:none; }
 body.is-portrait .fb-bot{ width:20px; height:20px; }
 
 /* ---- 2. CABINET ------------------------------------------------------- */
+/* light theme's small words (SCORE, LIVES, Paid, hints): the grey was 2.6:1 on the peach. Here and not in :root above, so the
+   three mark-only games keep their own palettes (check-contrast.js, 2026-12-22) */
+:root{ --muted:#5f5058; }
 /* Rings are box-shadow spread only: they paint OUTSIDE the box and never take
    layout, so fitCanvas' letterbox maths is untouched. */
 canvas#game, canvas{
