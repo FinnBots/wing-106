@@ -330,6 +330,15 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
                           grid-template-rows:repeat(3,32px) !important; }
 }
 
+/* ---- 8a. LAPTOP — the buttons stay beside the board (22 Dec 2026) --------
+   The row is spread to the page's edges for two thumbs. With a mouse that put GROUPBOT's SUBMIT 395px from its words, and 17 games had a
+   button 60-420px off their board; laptops were 63% of plays and finished 44% of them against 68% on tablets. A cursor wants the row
+   gathered under the board. check-laptop-reach.js measures the effect. */
+@media (pointer:fine) and (min-width:900px) and (min-height:561px){
+  .controls[class], .actions[class]{ justify-content:center !important; width:100% !important; max-width:560px !important;
+    margin-left:auto !important; margin-right:auto !important; }
+}
+
 /* ---- 8b. A KEY IS ITS OWN TARGET — pad keys never overlap on a touch screen --
    First-time-user QA, 2026-10-28. Sections 5, 6 and 7 grow every key to a thumb
    target (54px, the centre key 64px) — but the GRID the keys sit in is the
