@@ -4143,7 +4143,12 @@ var FB_FAMILY_CODEC = (function(){
   if (rules && window.MutationObserver) {
     watch = new MutationObserver(function () { closeBootRules(); });
     watch.observe(rules, { attributes: true, attributeFilter: ['class'] });
-    setTimeout(function () { if (watch) { watch.disconnect(); watch = null; } }, 1500);
+    var unwatch = function () { if (watch) { watch.disconnect(); watch = null; } };
+    setTimeout(unwatch, 1500);
+    /* a player who presses the info button inside that 1.5 s asked for the card: it stays open (22 Dec 2026, newcomer.js:
+       on 6 of 12 games "How to play" did nothing when pressed straight away) */
+    var ask = document.getElementById('infoBtn');
+    if (ask && ask.addEventListener) ask.addEventListener('click', unwatch, true);
   }
 
   /* 1b. a START CARD at boot (2026-11-22 first-minute sweep: Bot Merge's 60-word "Tap to start" card and Mr Bot's
