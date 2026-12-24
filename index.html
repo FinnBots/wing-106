@@ -1135,7 +1135,8 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
   text-decoration:underline; text-underline-offset:3px; }
 .fb-outro-more b{ text-transform:uppercase; letter-spacing:.04em; }
 .fb-outro-more:hover, .fb-outro-more:focus-visible{ opacity:1; }
-.fb-outro-follow{ margin-top:6px; font-size:12px; opacity:.7; }
+.fb-outro-follow{ display:inline-block; margin:6px 7px 0; font-size:12px; opacity:.7; }
+.fb-outro-more[hidden]{ display:none; }
 /* the way out (2026-12-18): home on the left, close on the right, each big enough for a thumb. Pulled up into the card's own
    padding so the row costs little height; on a landscape phone it sits in the corners and costs none. */
 .fb-outro-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:-12px -10px 0; }
@@ -3352,7 +3353,7 @@ if(!HEADLESS){
         for(var k = 0; k < SIX.length; k++){ var g = SIX[(d + k) % SIX.length];
           if(g.u.indexOf('//' + here) < 0) return g; } }catch(e){}
       return null; })();
-    var more = null, follow = null;
+    var more = null, follow = null, robots = null;
     function placeMore(){
       placeFollow(); placeTomorrow();
       if(!next) return;
@@ -3371,9 +3372,14 @@ if(!HEADLESS){
       if(!follow){ follow = document.createElement('a'); follow.className = 'fb-outro-more fb-outro-follow';
         follow.href = 'https://finnstergram.com/follow/?from=outro-follow'; follow.rel = 'noopener';
         follow.appendChild(document.createTextNode('Follow ')); var b = document.createElement('b');
-        b.textContent = 'Bot 2969'; follow.appendChild(b); follow.appendChild(document.createTextNode(' for new games')); }
+        b.textContent = 'Bot 2969'; follow.appendChild(b); }
       if(follow.parentNode !== card || card.lastChild !== follow) card.appendChild(follow);   // always last
       follow.hidden = false;
+      /* the robots beside it (2026-12-24; Founder: "Not a single article or artifact should exist with out the brand and cross links") */
+      if(!robots){ robots = document.createElement('a'); robots.className = 'fb-outro-more fb-outro-follow fb-outro-robots';
+        robots.href = 'https://finnstergram.com/meet-the-robots/?from=outro-robots'; robots.rel = 'noopener'; robots.textContent = 'Meet the robots'; }
+      if(robots.parentNode !== card || robots.nextSibling !== follow) card.insertBefore(robots, follow);
+      robots.hidden = false;
     }
 
     /* ---- TOMORROW (2026-12-22; Founder: "a big grow and retention effort"). The daily reminder had 0 people on it: it was offered
@@ -3385,7 +3391,7 @@ if(!HEADLESS){
         tom.href = 'https://finnstergram.com/tomorrow/?from=outro-tomorrow'; tom.rel = 'noopener';
         tom.appendChild(document.createTextNode('New puzzles tomorrow: ')); var b = document.createElement('b');
         b.textContent = 'remind me'; tom.appendChild(b); }
-      if(tom.parentNode !== card || tom.nextSibling !== follow) card.insertBefore(tom, follow);
+      if(tom.parentNode !== card || tom.nextSibling !== robots) card.insertBefore(tom, robots);
       tom.hidden = false;
     }
 
@@ -3425,6 +3431,7 @@ if(!HEADLESS){
       if(more) more.hidden = true;
       if(tom) tom.hidden = true;
       if(follow) follow.hidden = true;
+      if(robots) robots.hidden = true;
       document.body.classList.remove('fb-outro-on');
       if(settle){ clearTimeout(settle); settle = null; }
       land();
@@ -3502,10 +3509,11 @@ if(!HEADLESS){
                rankTitle:q('.fb-outro-title span').textContent,
                bar:(q('.fb-outro-bar span').style.width||''),
                counting:box.classList.contains('fb-outro-counting'),
-               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: !!tom && more.nextSibling === tom && tom.nextSibling === follow && card.lastChild === follow } : null,
-               tomorrow: (tom && !tom.hidden && tom.parentNode === card) ? { href: tom.href, last: tom.nextSibling === follow && card.lastChild === follow } : null,
+               more: (more && !more.hidden && more.parentNode === card) ? { href: more.href, name: next.n, last: !!tom && more.nextSibling === tom && tom.nextSibling === robots && robots.nextSibling === follow && card.lastChild === follow } : null,
+               tomorrow: (tom && !tom.hidden && tom.parentNode === card) ? { href: tom.href, last: tom.nextSibling === robots && robots.nextSibling === follow && card.lastChild === follow } : null,
                way: (top && !top.hidden && top.parentNode === card) ? { home: top.firstChild.href, first: card.firstChild === top, close: top.lastChild, back: back,
                  away: has(overlay, 'fb-outro-away') } : null,
+               robots: (robots && !robots.hidden && robots.parentNode === card) ? { href: robots.href, last: robots.nextSibling === follow } : null,
                follow: (follow && !follow.hidden && follow.parentNode === card) ? { href: follow.href, last: card.lastChild === follow } : null };
     };
   }catch(e){ /* an ending screen must never break a game */ }
