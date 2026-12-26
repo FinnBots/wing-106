@@ -378,6 +378,29 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
 @media (orientation:landscape) and (max-height:560px){ .controls[class], .actions[class]{ --fb-key:44px; } }
 @media (min-width:700px) and (min-height:561px) and (pointer:coarse){ .controls[class], .actions[class]{ --fb-key:60px; } }
 
+/* ---- 8c. THE ACTION KEYS ON A SWIPE PHONE (Founder 2026-12-26: "The controls on bottom need re assessing on a phone").
+   With the direction keys gone, DIG / GO / PUMP was one 52px square in the middle of an empty bar, its word 10-13px.
+   The keys that are left now share the whole bar, tall enough to hit without looking; on its side they stand in a column
+   under the right thumb. `display:contents` takes the emptied d-pad out of the row. BOTRUN has its own wheel (.racer). */
+@media (max-width:600px) and (orientation:portrait){
+  html.fb-swipe .controls[class]:not(.racer){ display:flex !important; width:100% !important; max-width:none !important; margin:0 !important; box-sizing:border-box !important; gap:10px !important; padding:6px 8px !important; }
+  html.fb-swipe .controls[class]:not(.racer) :is(.dpad,.cluster){ display:contents !important; }
+  html.fb-swipe .controls[class]:not(.racer) :is(.dhub,.ctl.ctl[aria-hidden="true"]){ display:none !important; }
+  /* DRUM PUSH: its UNDO / RESTART / NEXT stood 33px tall in half a bar beside a second, hidden undo */
+  html.fb-swipe .controls .actcluster{ display:flex !important; flex-direction:row !important; flex:1 1 auto !important; width:100% !important; gap:10px !important; }
+  html.fb-swipe .controls .actcluster .actbtn{ flex:1 1 0 !important; width:auto !important; height:64px !important; font-size:16px !important; border-radius:18px !important; }
+  html.fb-swipe .controls[class]:not(.racer) .actcluster ~ .dpad{ display:none !important; }
+  html.fb-swipe .controls[class]:not(.racer) .ctl.ctl{ flex:1 1 0 !important; width:auto !important; height:72px !important; min-height:72px !important; border-radius:18px !important; font-size:20px !important; }
+}
+@media (orientation:landscape) and (max-height:560px){
+  html.fb-swipe .controls[class]:not(.racer){ flex-direction:column !important; align-items:flex-end !important; justify-content:flex-end !important; width:auto !important; max-width:none !important; margin:0 !important; gap:10px !important; }
+  html.fb-swipe .controls[class]:not(.racer) :is(.dpad,.cluster){ display:contents !important; }
+  html.fb-swipe .controls[class]:not(.racer) :is(.dhub,.ctl.ctl[aria-hidden="true"]){ display:none !important; }
+  html.fb-swipe .controls .actcluster .actbtn{ height:56px !important; }
+  html.fb-swipe .controls[class]:not(.racer) .actcluster ~ .dpad{ display:none !important; }
+  html.fb-swipe .controls[class]:not(.racer) .ctl.ctl{ width:84px !important; height:68px !important; min-height:68px !important; border-radius:18px !important; font-size:17px !important; }
+}
+
 /* ---- 9. STICKINESS FURNITURE -------------------------------------------
    Rendered by the fb-sticky script: a personal-best chip in the topbar and a
    "what happened this run" line on the run-over card. No wallet, no network,
@@ -4193,6 +4216,9 @@ var FB_FAMILY_CODEC = (function(){
   if (!goal) return;
   var coarse = false;
   try { coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* desktop */ }
+  /* a tablet keeps the direction keys on screen and has no swipe layer (stickiness.js section 8), so a "layer" game says
+     "Arrows to run and climb" there, never "Swipe" (PE-2026-12-25-tablet-coach-swipe) */
+  if (coarse && at('data-fb-gesture') === 'layer' && Math.min(innerWidth, innerHeight) >= 600) touch = touch.replace(/^Swipe\b/, 'Arrows');
   var hint = (coarse ? touch : keys) || touch || keys;
   var box = document.createElement('div');
   box.className = 'fb-coach';
