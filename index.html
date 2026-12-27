@@ -1209,6 +1209,13 @@ body:not(.mode-paid) .app .facts{ display:block !important; }
 @keyframes fb-coach-in-at{ from{ transform:translateY(10px); } }
 @media (prefers-reduced-motion: reduce){ .fb-coach{ animation:none; transition:none; } }
 </style>
+<style id="fb-hand-css">
+/* FinnBots FIRST MOVE — the finger drawn over the board (templates/hand-layer.js) */
+.fb-hand{ position:fixed; left:0; top:0; z-index:79; width:0; height:0; pointer-events:none; opacity:0; transition:opacity .2s; }
+.fb-hand svg{ position:absolute; left:-17px; top:-4px; filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); transition:transform .12s; transform-origin:17px 4px; }
+.fb-hand i{ position:absolute; left:-24px; top:-24px; width:48px; height:48px; box-sizing:border-box; border-radius:50%; border:4px solid var(--fb-amber,#f2a03d); background:rgba(242,160,61,.3); transition:transform .12s, opacity .12s; }
+.fb-hand b{ position:absolute; min-width:58px; box-sizing:border-box; padding:12px 14px; border-radius:12px; background:#fff; color:#1d1722; border:3px solid #1d1722; border-bottom-width:7px; font:700 24px/1 var(--body,system-ui); text-align:center; white-space:nowrap; transition:transform .1s; }
+</style>
 </head>
 <body>
   <div class="wrap">
@@ -1697,8 +1704,12 @@ function bez(p0,p1,p2,p3,t){ const u=1-t, uu=u*u, tt=t*t;
 function makeStars(){ const a=[]; for(let i=0;i<52;i++){ a.push({ x:Math.random()*RUN.w, y:Math.random()*RUN.h, sp:0.15+Math.random()*0.5 }); } return a; }
 
 /* ---- run state ------------------------------------------------------------ */
-function newRun(){
-  const s = { phase:'play', score:0, hi:0, lives:3, bay:1, kills:0, tMs:0,
+/* FREE PLAY STARTS GENTLY (26 Dec 2026): in bays 1 to 3 the divers are slower, dive less often and aim less, and a third shot may fly.
+   `easy` is set only by a free run; a paid run and every gate call newRun() with nothing and get the game exactly as it was. */
+const EASY={ slow:[0.62,0.75,0.88], gap:[1.9,1.5,1.2], aim:[0.35,0.6,0.8] };
+function soft(s,k){ return (s.easy && EASY[k][s.bay-1]) || 1; }
+function newRun(easy){
+  const s = { easy:easy===true, phase:'play', score:0, hi:0, lives:3, bay:1, kills:0, tMs:0,
     player:{ x:CX, y:RAIL_Y, alive:true, dead:false, dual:false, invuln:1000, respawn:0 },
     shots:[], ebullets:[], enemies:[], parts:[], rescues:[],
     beam:null, captureT:0, msg:null, msgT:0,
@@ -1713,7 +1724,7 @@ function newRun(){
 
 function setupBay(s){
   s.enemies=[]; s.shots=[]; s.ebullets=[]; s.rescues=[]; s.beam=null; s.captureT=0; s.clearBeat=0;
-  s.spd = 1 + (s.bay-1)*0.06;
+  s.spd = (1 + (s.bay-1)*0.06)*soft(s,'slow');
   s.diveTimer = 1600;
   s.challenge = (s.bay % 4 === 3); s._chScored=false;
   s.msg = s.challenge ? 'CHALLENGING BAY' : ('BAY '+String(s.bay).padStart(2,'0'));
@@ -1773,7 +1784,7 @@ function stepGame(s, dt){
   updateStars(s,dt);
 
   const P=s.player;
-  if(P.dead){ P.respawn-=dt; if(P.respawn<=0 && s.lives>0){ P.dead=false; P.alive=true; P.x=CX; P.dual=false; P.invuln=1500; } }
+  if(P.dead){ P.respawn-=dt; if(P.respawn<=0 && s.lives>0){ P.dead=false; P.alive=true; P.x=CX; P.dual=false; P.invuln=(s.easy && s.bay<=3)?3000:1500; } }
   if(P.invuln>0) P.invuln-=dt;
   if(P.alive && !P.dead){ P.x = clamp(P.x + (s.inDX||0)*2.4*(dt/16.67), 12, RUN.w-12); }
 
@@ -1796,7 +1807,7 @@ function stepGame(s, dt){
 }
 
 function tryFire(s,ev){
-  const cap = s.player.dual?4:2;
+  const cap = s.player.dual?4:(s.easy && s.bay<=3)?3:2;
   if(s.shots.length>=cap) return;
   if(s.player.dual){
     if(s.shots.length>2) return;
@@ -1850,7 +1861,7 @@ function stepDive(s,e,dt,ev){
   e.dt+=dt;
   const vy = (1.6 + Math.min(1.5, e.dt/1100)) * s.spd;
   e.y += vy*f;
-  let steer = (P.x - e.x)*0.03;
+  let steer = (P.x - e.x)*0.03*soft(s,'aim');
   if(e.type==='DOME') steer += Math.cos(s.tMs*0.012 + e.zig)*1.5;   // zig-zag
   e.x = clamp(e.x + steer*f, 6, RUN.w-6);
   maybeEnemyFire(s,e,dt);
@@ -1872,7 +1883,7 @@ function stepBossDive(s,e,dt,ev){
   e.dt+=dt;
   const vy=(1.45 + Math.min(1.2, e.dt/1400))*s.spd;
   e.y += vy*f;
-  e.x = clamp(e.x + (P.x-e.x)*0.02*f + Math.sin(s.tMs*0.006+e.zig)*0.6, 8, RUN.w-8);
+  e.x = clamp(e.x + (P.x-e.x)*0.02*soft(s,'aim')*f + Math.sin(s.tMs*0.006+e.zig)*0.6, 8, RUN.w-8);
   maybeEnemyFire(s,e,dt);
   if(e.y>RAIL_Y+30){ e.st='reslot'; e.rx0=e.x; e.ry0=-14; e.y=-14; e.x=e.hx; e.t=0; }
 }
@@ -1962,7 +1973,7 @@ function killEnemy(s,e,ev,wasIdle){
 }
 function collidePlayer(s,ev){
   const P=s.player; if(!P.alive||P.dead) return;
-  const ph = P.dual?18:9;
+  const ph = P.dual?18:(s.easy && s.bay<=3)?6:9;   /* a graze is only a graze in the first bays of a free run */
   for(let i=s.ebullets.length-1;i>=0;i--){ const b=s.ebullets[i];
     if(Math.abs(b.x-P.x)<ph && Math.abs(b.y-RAIL_Y)<8){ s.ebullets.splice(i,1); hitPlayer(s,b.x,ev); if(P.dead)return; } }
   for(const e of s.enemies){ if(e.st==='dead'||e.st==='idle'||e.st==='wait'||e.st==='enter') continue;
@@ -1988,7 +1999,7 @@ function progressBay(s,dt,ev){
       launchDives(s,alive.length);
       const base = Math.max(480, 1700 - s.bay*95);
       const few  = alive.length<=3 ? 320 : 0;
-      s.diveTimer = Math.max(220, base-few) * (0.6+Math.random()*0.7);
+      s.diveTimer = Math.max(220, base-few) * (0.6+Math.random()*0.7) * soft(s,'gap');
     }
   }
   if(spawnedAll && alive.length===0){
@@ -2059,7 +2070,8 @@ if(!HEADLESS){
   /* EVERY run the page builds is dealt from today's seed (the daily-seed layer, fb-seed, is in <head>
        so FB_SEED exists before this line runs). A bare newRun() — the old restart() and the run built
        at load — carried on the previous run's stream: the free player never got today's challenge. */
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
+  /* a restart in the middle of a PAID run is a paid run too: never the gentle one */
+  function freshRun(paid){ paid=paid||document.body.classList.contains('mode-paid'); try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(!paid); }
   let s=freshRun(), active=true, prevPhase='play';
 
   function fitCanvas(){ const box=(function(){ /* CONTENT box, not the border box: getBoundingClientRect
@@ -2218,8 +2230,8 @@ if(!HEADLESS){
   cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag); cv.addEventListener('pointerleave', ()=>{ if(dragging) dragging=false; });
 
   // ================= ENGINE CONTRACT =================
-  function startRun(){ s=freshRun(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); active=false; }
+  function startRun(){ s=freshRun(true); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function idleForPaid(){ s=freshRun(true); active=false; }
   function resumeFree(){ s=freshRun(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   window.WING106Engine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s };
   function endRun(){ active=false; syncHUD();
@@ -4136,6 +4148,70 @@ var FB_FAMILY_CODEC = (function(){
     if(card !== overlay) mo.observe(card, watch);
     window.FB_FAMILY = { game: GAME, challenge: CH, e1: E1 };
   }catch(e){ /* the family layer must never break a game */ }
+})();
+</script>
+<script id="fb-hand" data-fb-touch="0.5,0.88 0.82,0.88 0.18,0.88" data-fb-key="← →">
+/* FinnBots FIRST MOVE — a finger on the board that makes the first move for you to copy (26 Dec 2026).
+   22 games told a new player what to do only in words above the board. This draws the move itself, over the live board,
+   until the first touch or key. A puzzle works its own move out (Engine.hint(), so it is right for today's board); a
+   steering game carries one swipe on this tag. If a puzzle's first touch did nothing, the finger comes back after 6 s.
+   Drawing only: it never takes a touch (pointer-events none), never shows in a Paid run or on a wallet return.
+   SOURCE OF TRUTH: this file + hand-moves.json, injected by apply-hand.js, pinned by verify-game.js, driven by check-hand.js. */
+(function () {
+  'use strict';
+  var tag = document.getElementById('fb-hand'), W = window;
+  var q = ''; try { q = W.location.search || ''; } catch (e) { /* no location: carry on */ }
+  if (!tag || !W.requestAnimationFrame || !document.querySelectorAll || /[?&](phantom_action=|src=browse\b)/.test(q)) return;
+  var touch = tag.getAttribute('data-fb-touch') || '', key = tag.getAttribute('data-fb-key') || '';
+  var coarse = false, still = false;
+  try { coarse = matchMedia('(pointer: coarse)').matches; still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* desktop */ }
+  function engine() { for (var k in W) if (/Engine$/.test(k) && W[k] && typeof W[k].hint === 'function') return W[k]; return null; }
+  function board() {
+    var best = null, area = 0;
+    [].slice.call(document.querySelectorAll('canvas')).forEach(function (c) {
+      var r = c.getBoundingClientRect(), a = r.width * r.height; if (a > area && r.width > 100) { best = r; area = a; } });
+    return best;
+  }
+  /* the move, in screen pixels: { how:'tap'|'drag'|'key', at:[[x,y],…] }, or null when there is nothing to show */
+  function move() {
+    if (document.body.classList.contains('mode-paid') || document.querySelector('.overlay.show')) return null;
+    var r = board(), h = null, e = engine(); if (!r) return null;
+    if (e) { try { h = e.hint(); } catch (x) { h = null; } if (!h) return null; }
+    else if (coarse && touch) h = { drag: touch.split(' ').map(function (p) { return p.split(',').map(Number); }) };
+    else if (!coarse && key) return { how: 'key', key: key, at: [[r.left + r.width / 2, r.top + r.height * 0.62]] };
+    else return null;
+    var at = (h.tap || h.drag).map(function (p) {
+      if (typeof p === 'string') { var b = document.querySelector(p), c = b && b.getBoundingClientRect(); return c && c.width ? [c.left + c.width / 2, c.top + c.height / 2] : null; }
+      return [r.left + p[0] * r.width, r.top + p[1] * r.height]; }).filter(Boolean);
+    return at.length ? { how: h.tap ? 'tap' : 'drag', at: at } : null;
+  }
+  var box = document.createElement('div'); box.className = 'fb-hand'; box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = '<i></i><svg viewBox="0 0 40 48" width="40" height="48"><path d="M13 4a4 4 0 0 1 8 0v15l10 3c4 1 6 4 5 8l-2 9c-1 5-4 8-9 8h-6c-4 0-6-2-8-5L3 30c-2-4 3-7 6-4l4 4z" fill="#fff" stroke="#1d1722" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+  var ring = box.firstChild, svg = box.lastChild, cap = null, t0 = 0, on = true, gone = false, timer = 0;
+  document.body.appendChild(box);
+  function put(x, y, down, o) { box.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; box.style.opacity = o;
+    svg.style.transform = down ? 'scale(.88)' : 'translate(5px,7px)'; ring.style.opacity = down ? 1 : 0; ring.style.transform = 'scale(' + (down ? 1 : .4) + ')'; }
+  function frame(t) {
+    if (gone) return; requestAnimationFrame(frame);
+    var m = on ? move() : null; if (!m) { box.style.opacity = 0; t0 = 0; return; }
+    if (!t0) t0 = t + 500; var p = Math.max(0, t - t0), A = m.at, n = A.length;
+    if (m.how === 'key') { if (!cap) { cap = document.createElement('b'); cap.textContent = m.key; box.appendChild(cap); svg.style.display = 'none'; ring.style.display = 'none'; }
+      put(A[0][0], A[0][1], false, 1); cap.style.transform = 'translate(-50%,-50%) scale(' + (!still && p % 1100 > 800 ? .86 : 1) + ')'; return; }
+    if (still) { put(A[0][0], A[0][1], true, 1); return; }
+    if (m.how === 'tap') { var S = 750, all = n * S + 900, u = p % all, i = Math.min(n - 1, Math.floor(u / S)), v = Math.min(1, (u - i * S) / S), a = A[Math.max(0, i - 1)], b = A[i], g = Math.min(1, v / .5); g = g * g * (3 - 2 * g);
+      put(a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, v > .55 && v < .95, u > all - 300 ? 0 : 1); return; }
+    var len = [0], k; for (k = 1; k < n; k++) len.push(len[k - 1] + Math.hypot(A[k][0] - A[k - 1][0], A[k][1] - A[k - 1][1]));
+    var T = Math.max(700, Math.min(2200, len[n - 1] * 7)), full = T + 1100, w = p % full, d = len[n - 1] * Math.max(0, Math.min(1, (w - 350) / T));
+    for (k = 1; k < n - 1 && len[k] < d; k++); var f = n < 2 ? 0 : (d - len[k - 1]) / ((len[k] - len[k - 1]) || 1), P = A[k - 1], Q = A[Math.min(k, n - 1)];
+    put(P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f, w > 200 && w < T + 500, w > T + 750 ? 0 : 1);
+  }
+  requestAnimationFrame(frame);
+  function acted(ev) { if (!ev.isTrusted) return; on = false; clearTimeout(timer);
+    if (engine()) timer = setTimeout(function () { if (move()) { on = true; t0 = 0; } else end(); }, 6000); else end(); }
+  function end() { gone = true; if (box.parentNode) box.parentNode.removeChild(box);
+    ['pointerdown', 'keydown'].forEach(function (n) { document.removeEventListener(n, acted, true); }); }
+  ['pointerdown', 'keydown'].forEach(function (n) { document.addEventListener(n, acted, true); });
+  W.__fbHand = { move: move, showing: function () { return !gone && on && box.style.opacity === '1'; } };
 })();
 </script>
 <script id="fb-coach" data-fb-goal="Shoot the diving swarm. Dodge the beam." data-fb-touch="Drag to move · tap to fire" data-fb-keys="← → move · Space fires" data-fb-gesture="native">
