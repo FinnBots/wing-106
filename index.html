@@ -285,6 +285,26 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
   .controls[class] .dpad .ctl, .actions[class] .dpad .ctl{ min-width:42px; min-height:42px; }
 }
 
+/* ---- 6b. TABLET, ON ITS SIDE — the action games (29 Dec 2026) -------------
+   Section 6 for the bigger screen. The keys stood in a bar UNDER the board, so a sideways tablet (1080x700 once the browser
+   has its share) gave HOPBOT 234x252 and BOTRUN 483x272. The keys go to the side gutters, where the thumbs already are, and
+   the board gets their height; the margin keeps a wide board from sliding under them. Action pads only: the puzzles' bars
+   (wordpad, modepad, gridpad) broke in this layout. Left out on purpose: BOTBURNER, WINGBOT and BubbleBot (.twothumb,
+   already bigger the old way) and Mr Bot (#stage, its own layout). Proved by check-tablet.js. */
+@media (orientation:landscape) and (min-width:900px) and (min-height:561px) and (max-height:950px) and (pointer:coarse){
+  body:not(:has(#stage.surface)) .controls[class]:is(.racer, .twohand, .fireonly, [aria-label="Steer"], [class="controls"]:has(.dpad, .cluster)){
+    position:fixed !important; inset:0 !important; z-index:30; margin:0 !important; width:auto !important; max-width:none !important; height:auto !important;
+    padding:0 max(var(--fb-safe-r),18px) calc(26px + var(--fb-safe-b)) max(var(--fb-safe-l),18px) !important;
+    display:flex !important; align-items:flex-end; justify-content:space-between; background:none !important; border:0 !important; box-shadow:none !important; pointer-events:none;
+  }
+  body:not(:has(#stage.surface)) .controls[class]:is(.racer, .twohand, .fireonly, [aria-label="Steer"], [class="controls"]:has(.dpad, .cluster)) > *{ pointer-events:auto; }
+  /* (a :has() inside a :has() is thrown away by the browser, so the two kinds of pad are named one by one) */
+  body:not(:has(#stage.surface)):has(.controls:is(.racer, .twohand, .fireonly, [aria-label="Steer"])) .surface,
+  body:not(:has(#stage.surface)):has(.controls[class="controls"] :is(.dpad, .cluster)) .surface{ margin-inline:200px !important; width:auto !important; max-width:none !important; align-self:stretch !important; }
+  html.wheel .controls.racer.racer .wheelpad{ flex:0 0 176px !important; }
+  .controls[aria-label="Steer"].controls .ctl{ flex:0 0 176px !important; width:176px !important; height:150px !important; margin-bottom:56px !important; }   /* Bot Jumper: its two long keys lay over the score bar */
+}
+
 /* ---- 7. TABLET — a bigger hand wants bigger keys ------------------------ */
 @media (min-width:700px) and (pointer:coarse){
   .controls[class] .ctl, .actions[class] .ctl{ min-width:62px; min-height:62px; }
