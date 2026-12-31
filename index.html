@@ -279,6 +279,9 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
     display:flex; align-items:flex-end; justify-content:space-between;
     background:none; pointer-events:none;
   }
+  /* the chassis says `body.is-portrait .controls{padding:2px 0}`, which outranked the line above: on 22 games the keys stood ON the edge of the screen,
+     and under the notch of a phone that has one (31 Dec 2026; check-controls.js, UNDER THE NOTCH) */
+  body .controls[class], body .actions[class]{ box-sizing:border-box; padding-left:max(var(--fb-safe-l),12px) !important; padding-right:max(var(--fb-safe-r),12px) !important; padding-bottom:max(var(--fb-safe-b),10px) !important; }
   .controls[class] > *, .actions[class] > *{ pointer-events:auto; }   /* the KEYS take touches, never the full-screen box (3 Dec: a stray comma gave the box itself auto, and in phone landscape it swallowed every touch on the board in 31 games) */
   .controls[class] .ctl, .actions[class] .ctl{ min-width:46px; min-height:46px; font-size:13px; }
   .controls[class] .ctl.fire, .actions[class] .ctl.fire{ width:54px; height:54px; font-size:10px; }
@@ -3505,9 +3508,19 @@ if(!HEADLESS){
        mrbot, on the card). Watch both, and re-ask the question rather than
        trusting which class moved. */
     var on = false;
+    /* ONE TAP, ONE THING (31 Dec 2026): the last tap of a run (SEE RESULTS, or a thumb still firing) was still down when the card opened under it, and the
+       card took the same tap: BETWEENBOT's SEE RESULTS went straight to another game, the result never seen. A tap counts here only if the finger came
+       down on the open card, a moment after it opened. Keys and scripts (detail 0) are left alone. */
+    var openedAt = 0, downAt = 0, GHOST_MS = 350;
+    try{
+      addEventListener('pointerdown', function(){ downAt = Date.now(); }, true);
+      overlay.addEventListener('click', function(e){
+        if(on && e.isTrusted && e.detail && downAt < openedAt + GHOST_MS){ e.preventDefault(); e.stopImmediatePropagation(); }
+      }, true);
+    }catch(e){}
     function evaluate(){
       var live = visible(overlay) && !attrHidden(card) && !isStartCard();
-      if(live && !on){ on = true; show(); }
+      if(live && !on){ on = true; openedAt = Date.now(); show(); }
       else if(!live && on){ on = false; hide(); }
     }
     try{
